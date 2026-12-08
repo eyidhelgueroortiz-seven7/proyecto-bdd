@@ -14,7 +14,6 @@ DB_CFG = dict(
 PUERTOS = [5441, 5442, 5443, 5444, 5445, 5446]
 
 def test_total_50000_ventas():
-    """Comprueba que la suma nacional de ventas en los 6 nodos sea exactamente 50.000."""
     total = 0
     for p in PUERTOS:
         conn = psycopg2.connect(port=p, **DB_CFG)
@@ -25,7 +24,6 @@ def test_total_50000_ventas():
     assert total == 50000, f"Se esperaban 50000 ventas, pero hay {total}"
 
 def test_detalle_venta_consistente():
-    """Comprueba que todas las ventas tengan al menos un detalle asociado."""
     for p in PUERTOS:
         conn = psycopg2.connect(port=p, **DB_CFG)
         with conn.cursor() as cur:
@@ -37,7 +35,6 @@ def test_detalle_venta_consistente():
         assert d >= v, f"Nodo puerto {p} tiene menos detalles ({d}) que ventas ({v})"
 
 def test_fragmentacion_horizontal_rechaza_depto_ajeno():
-    """Comprueba que el Nodo 2 (Santa Cruz) rechace insertar una venta de La Paz ('LP')."""
     conn = psycopg2.connect(port=5442, **DB_CFG)
     with conn.cursor() as cur:
         cur.execute("SELECT id_cliente FROM clientes_datos_generales LIMIT 1;")
@@ -52,7 +49,7 @@ def test_fragmentacion_horizontal_rechaza_depto_ajeno():
     conn.close()
 
 def test_fragmentacion_vertical_clientes_financiero():
-    """Comprueba que clientes_financiero tenga registros en La Paz y esté vacía en los demás."""
+    """Comprueba que clientes_financiero existe y tiene datos en La Paz, y fue retirada de nodos 2..6."""
     conn_lp = psycopg2.connect(port=5441, **DB_CFG)
     with conn_lp.cursor() as cur:
         cur.execute("SELECT COUNT(*) FROM clientes_financiero;")
@@ -63,13 +60,12 @@ def test_fragmentacion_vertical_clientes_financiero():
     for p in [5442, 5443, 5444, 5445, 5446]:
         conn = psycopg2.connect(port=p, **DB_CFG)
         with conn.cursor() as cur:
-            cur.execute("SELECT COUNT(*) FROM clientes_financiero;")
-            count_otro = cur.fetchone()[0]
+            cur.execute("SELECT to_regclass('public.clientes_financiero');")
+            tabla_existe = cur.fetchone()[0]
         conn.close()
-        assert count_otro == 0, f"Nodo puerto {p} no debería tener datos financieros"
+        assert tabla_existe is None, f"Nodo puerto {p} no debería tener la tabla clientes_financiero"
 
 def test_consulta_remota_fdw_desde_lapaz():
-    """Comprueba que La Paz puede leer las 14.000 ventas de Santa Cruz vía FDW."""
     conn = psycopg2.connect(port=5441, **DB_CFG)
     with conn.cursor() as cur:
         cur.execute("SELECT COUNT(*) FROM remoto_n2.ventas;")
